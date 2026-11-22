@@ -1,0 +1,19 @@
+node_modules/
+dist/
+.env*
+!.env.example
+.DS_Store
+test-results/
+
+# Private local data and generated artifacts
+.morsy-data/
+.hyperframes/
+exports/
+coverage/
+*.log
+*.webm
+*.mp4
+server.lock
+database.json
+.venv/
+__pycache__/
