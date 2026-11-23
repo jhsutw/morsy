@@ -115,6 +115,74 @@ Browser acceptance checks are in `tests/browser-smoke.mjs`; start the local appl
 
 These require provider selection, infrastructure, licensing workflows, and measured quality acceptance, not simply API keys.
 
+## Project TODO
+
+_Last reviewed: November 22, 2026. Checked items describe the established prototype. Unchecked items include partially implemented work that still needs integration or verification; they must not be treated as release-ready._
+
+### Completed foundation
+
+- [x] Build a local Three.js studio with procedural scene presets and a placeholder character.
+- [x] Add camera, lighting, character position, and object position controls per shot.
+- [x] Add storyboard editing, shot durations, playback, and offline director commands.
+- [x] Support private photo references, browser draft storage, JSON import/export, and undo/redo.
+- [x] Export silent WebM previsualization from the browser.
+- [x] Document the product vision in [Morsy-Product-Vision.md](./Morsy-Product-Vision.md).
+- [x] Publish the initial development checkpoint to GitHub.
+
+### P0 — Finish and verify the current upgrade
+
+- [ ] Finish frontend/backend integration for project creation, saving, loading, archiving, and restoring.
+- [ ] Verify persistence across server restarts and prevent stale revisions from overwriting newer edits.
+- [ ] Verify dirty-draft protection during import, project switching, asynchronous saves, and AI requests.
+- [ ] Finish AI-director proposal review/apply, strict output validation, and stale-proposal rejection.
+- [ ] Verify video-job submission, actual progress, failure, cancellation, retry, and restart recovery using local test providers.
+- [ ] Complete provider setup/status UI and accurately distinguish configured, unavailable, and live-tested services.
+- [ ] Verify explicit consent before external requests and separate consent for sending private reference photos.
+- [ ] Test private-metadata exclusion, host/origin checks, URL restrictions, request deadlines, and credential isolation.
+- [ ] Complete Google Places metadata selection and attribution; clearly distinguish it from scene reconstruction.
+- [ ] Finish the frontend HyperFrames export workflow and safe access to generated composition files.
+- [ ] Validate deterministic frame seeking, output-directory safety, and exclusion of private references in exported compositions.
+- [ ] Render a real MP4 with HyperFrames and verify its duration, resolution, and decoded frames.
+- [ ] Add and pass API, storage, provider, export, and browser regression tests; complete a production build.
+- [ ] Review responsive layouts and browser runtime errors.
+- [ ] Complete API/provider setup documentation and update capability claims to match verified behavior.
+- [ ] Synchronize the tested version to Desktop/Morsy and push the verified upgrade to GitHub.
+
+### P1 — Connect real providers and prove an end-to-end workflow
+
+- [ ] Choose an AI-director model and video-generation provider; configure credentials only on the server.
+- [ ] Implement and document the selected vendor's adapter to the video gateway contract.
+- [ ] Run explicitly authorized live-provider tests and measure output quality, latency, and cost.
+- [ ] Complete one restaurant-video flow: references → reviewed storyboard → generated shot → targeted revision → downloaded result.
+- [ ] Preserve shot versions and compare regenerated results without overwriting unrelated shots.
+- [ ] Assemble generated shots into a finished video with transitions and export settings.
+- [ ] Add narration, music, subtitles, audio mixing, and synchronized MP4 output.
+- [ ] Build and validate a Morsy-specific CLI-Anything harness over real application operations. Installing the upstream skill alone does not complete this item.
+
+### P2 — Deliver the core photorealistic product capabilities
+
+- [ ] Create authorized personal digital characters from reference photos.
+- [ ] Evaluate identity consistency across shots, angles, expressions, and motion.
+- [ ] Add natural poses, facial animation, lip sync, and hand-object interactions.
+- [ ] Reconstruct editable environments from authorized location references.
+- [ ] Distinguish verified scene details from inferred geometry and generated content.
+- [ ] Validate how accurately the video model follows edited 3D cameras, objects, lighting, and motion.
+- [ ] Build a reusable location scene library with matching, version history, provenance, and reuse permissions.
+- [ ] Keep shared environment assets separate from private identities and photos.
+- [ ] Define measurable acceptance criteria for realism, identity, motion, and editing consistency.
+
+### P3 — Prepare for production use
+
+- [ ] Add accounts, authentication, access controls, and private cloud asset storage.
+- [ ] Add durable generation queues, concurrency controls, observability, and operational recovery.
+- [ ] Implement identity consent, retention settings, export, and deletion workflows.
+- [ ] Add cost estimates, spending limits, billing, and usage tracking.
+- [ ] Establish backup/restore, automated CI checks, deployment, and monitoring.
+- [ ] Validate location/image licensing and AI-generated-content disclosure workflows.
+- [ ] Define the launch audience, pricing, supported use cases, and release criteria.
+
+**External dependencies:** provider accounts, credentials, approved spending, and licensed references are still needed for live generation and location reconstruction. Passing mock-provider tests does not establish photorealistic quality or commercial-provider compatibility.
+
 ## Technical References
 
 [Three.js](https://threejs.org/docs/) · [Vite](https://vite.dev/guide/) · [Google Places](https://developers.google.com/maps/documentation/places/web-service/text-search) · [HyperFrames](https://github.com/heygen-com/hyperframes)
