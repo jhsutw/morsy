@@ -1,6 +1,6 @@
 # Development status
 
-Updated December 1, 2026, on the branch `finish-p0`.
+Updated December 1, 2026, on the branch `12.1`.
 
 ## Verified
 

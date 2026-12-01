@@ -154,7 +154,7 @@ _Last reviewed: December 1, 2026. Checked items describe the established prototy
 - [x] Add and pass API, storage, provider, export, and browser regression tests; complete a production build.
 - [x] Review responsive layouts and browser runtime errors.
 - [x] Complete API/provider setup documentation and update capability claims to match verified behavior.
-- [ ] Synchronize the tested version to Desktop/Morsy and push the verified upgrade to GitHub. *The work is on the local branch `finish-p0`; it has not been pushed.*
+- [ ] Synchronize the tested version to Desktop/Morsy and push the verified upgrade to GitHub. *The work is on the branch `12.1`, pushed to GitHub; `main` is unchanged.*
 
 ### P1 — Connect real providers and prove an end-to-end workflow
 
