@@ -63,18 +63,18 @@ export async function directorDraft(config, body) {
   return { ...applyDirectorResult(project, body.selectedShotId, mode, raw), provider: 'configured' };
 }
 
-export async function searchPlaces(config, query, allowed) {
+export async function searchPlaces(config, query, allowed, request = requestJson) {
   if (!config.placesKey) fail(503, 'places_not_configured', 'Set GOOGLE_PLACES_API_KEY in .env to search places.');
   if (allowed !== 'true') fail(400, 'consent_required', 'Allow this search query to be sent to Google Places.');
   if (!text(query, 200)) fail(400, 'invalid_query', 'Enter a place search between 1 and 200 characters.');
   // Official Places Text Search (New), minimal attribution-preserving fields.
-  const response = await requestJson('https://places.googleapis.com/v1/places:searchText', {
+  const response = await request('https://places.googleapis.com/v1/places:searchText', {
     method: 'POST', headers: { 'X-Goog-Api-Key': config.placesKey, 'X-Goog-FieldMask': 'places.id,places.displayName,places.formattedAddress,places.location,places.googleMapsUri,places.attributions' }, body: { textQuery: query, pageSize: 10 },
   });
   return { provider: 'Google Maps', places: (response.places || []).map(p => ({ id: p.id, name: p.displayName?.text || '', address: p.formattedAddress || '', googleMapsUri: p.googleMapsUri || '', lat: p.location?.latitude, lng: p.location?.longitude, attributions: p.attributions || [], source: 'Google Places' })) };
 }
 
-export function createJobRunner(store, config) {
+export function createJobRunner(store, config, report = () => {}) {
   const controllers = new Map(), tasks = new Set();
   let shuttingDown = false;
   const updateJob = (id, patch) => store.update(db => {
@@ -101,7 +101,7 @@ export function createJobRunner(store, config) {
         if (result.status === 'succeeded') {
           const baseHost = new URL(config.video.baseUrl).hostname.toLowerCase();
           await safeTarget(result.outputUrl, { allowLocal: config.allowLocalProviders, allowedHosts: [baseHost, ...config.video.outputHosts] });
-          await updateJob(job.id, { status: 'succeeded', progress: 100, outputUrl: result.outputUrl, error: null }); return;
+          await updateJob(job.id, { status: 'succeeded', progress: 100, outputUrl: result.outputUrl, error: null }); report('video', true); return;
         }
         if (result.status === 'failed' || result.status === 'cancelled') fail(502, 'video_failed', 'The video provider reported generation failure or cancellation. Check its dashboard for details.');
         if (!['queued', 'running'].includes(result.status)) fail(502, 'invalid_video_result', 'Video gateway returned an unsupported job status.');
@@ -110,7 +110,10 @@ export function createJobRunner(store, config) {
         if (!controller.signal.aborted && !shuttingDown) result = await requestJson(endpoint(config.video.baseUrl, `jobs/${encodeURIComponent(created.id)}`), { headers: auth(config.video.apiKey), signal: controller.signal, allowLocal: config.allowLocalProviders });
       }
     } catch (error) {
-      if (!controller.signal.aborted && !shuttingDown) await updateJob(job.id, { status: 'failed', error: error instanceof AppError ? error.message : 'Generation could not complete. Check the configured gateway and provider dashboard.' });
+      if (!controller.signal.aborted && !shuttingDown) {
+        const message = error instanceof AppError ? error.message : 'Generation could not complete. Check the configured gateway and provider dashboard.';
+        await updateJob(job.id, { status: 'failed', error: message }); report('video', false, message);
+      }
     }
   }
   return {

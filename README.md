@@ -1,6 +1,6 @@
 # Morsy Studio
 
-> **Work-in-progress checkpoint — November 22, 2026.** Published at the owner’s request before completion. The new backend, connected frontend, and HyperFrames bridge are unfinished and have not passed integrated acceptance testing. Feature descriptions below include work being implemented; they are not release guarantees. See [current development status](./docs/DEVELOPMENT-STATUS.md).
+> **Status — December 1, 2026.** The local workflow (projects, director review, generation jobs, composition export) is integrated and passes automated API and browser acceptance tests against local mock providers. No commercial AI or video provider has been connected or evaluated, and no MP4 has been rendered through HyperFrames yet. See [current development status](./docs/DEVELOPMENT-STATUS.md).
 
 A local 3D previsualization studio with durable projects, reviewable AI-director proposals, configurable video-generation jobs, and a deterministic HyperFrames export bridge.
 
@@ -40,7 +40,7 @@ Open http://127.0.0.1:4317. Keep the terminal running while using the applicatio
 - Multiple projects saved to local disk, revision checks to prevent overwriting newer edits, and recoverable project archiving.
 - JSON import/export, undo/redo, and a browser-local working draft.
 - Silent browser-recorded WebM previews, with landscape, portrait, and square output.
-- Export of deterministic HyperFrames compositions driven by the actual Three.js scene renderer.
+- Export of deterministic HyperFrames compositions driven by the actual Three.js scene renderer, from the studio (**Export composition**) or the command line.
 
 Reference photos remain reference material. The previsualization character is a generic stand-in.
 
@@ -52,11 +52,13 @@ Copy `.env.example` to `.env` and edit it locally. Restart the server after chan
 - **Video generation:** a gateway implementing the documented `morsy-video-gateway-v1` contract. A vendor-specific gateway is required; an arbitrary video API URL is not automatically compatible. Jobs store the source revision, actual provider status, failures, and output links. Sending reference photos is a separate opt-in. Cancelling tracking does not guarantee the provider stops processing or charging.
 - **Places:** Google Places Text Search using a server-side key. Location selection stores metadata; it does not license photos or reconstruct the selected location.
 
-Configured status means settings exist, not that a provider has passed a live generation test. No commercial provider was selected or used during development. See `server/providers.js` for the current gateway implementation (standalone API documentation is still pending).
+Configured status means settings exist, not that a provider has passed a live generation test. No commercial provider was selected or used during development. The full contracts are in [docs/API.md](./docs/API.md). The Connections panel shows each provider as *not configured*, *configured · untested*, *working* or *failing*, based only on real requests made since the server started.
 
 ## HyperFrames Export
 
-Download a JSON project from Morsy, then export to a new directory:
+In the studio, press **Export composition** under *Production*. Morsy saves the revision, builds the composition into its private data folder, lists it, and lets you open it in the browser. The card shows the folder to pass to the HyperFrames CLI.
+
+From the command line, download a JSON project from Morsy, then export to a new directory:
 
 ```sh
 node integrations/export-hyperframes.mjs morsy-project.json exports/my-film
@@ -83,11 +85,16 @@ The local server is intended for one trusted user on one machine. It is not an a
 ## Validation
 
 ```sh
-npm test
+npm test               # 26 tests: scene logic, API, storage, guards, director, jobs, places, export
+npm run test:browser   # 17 steps in installed Chrome against a temporary server and mock providers
 npm run build
 ```
 
-Browser acceptance checks are in `tests/browser-smoke.mjs`; start the local application before running them. Provider integration tests use local test servers, not paid generation services. A test gateway response does not establish visual quality or compatibility with a particular commercial model.
+`npm run test:browser` needs Google Chrome. It builds the frontend into a temporary folder and starts its own server, so nothing needs to be running.
+
+To try the connected workflow by hand without credentials, run `npm run mock` and copy the lines it prints into `.env`. Prompt keywords such as `FAIL`, `SLOW` or `NOTJSON` make the mock providers misbehave on purpose.
+
+Passing these tests shows that Morsy follows its contracts and protects the user's work. It does not establish visual quality, cost, or compatibility with any commercial model.
 
 ## Project Structure
 
@@ -95,10 +102,11 @@ Browser acceptance checks are in `tests/browser-smoke.mjs`; start the local appl
 - `src/stage.js`: actual Three.js environment, cameras, lights, and motion.
 - `src/main.js`: editor and preview controls.
 - `src/workspace.js`: project library, connections, director review, places, and jobs.
-- `server/`: loopback API, atomic storage, provider adapters, network validation, and jobs.
+- `server/`: loopback API, atomic storage, provider adapters and status, network validation, jobs, and composition exports.
+- `docs/API.md`: the local API, the director contract, and the `morsy-video-gateway-v1` contract.
 - `integrations/export-hyperframes.mjs`: deterministic HTML video export.
 - `scripts/`: application startup and automation.
-- `tests/`: scene, storage, API, provider, export, and browser checks.
+- `tests/`: scene, storage, API, provider, export, and browser acceptance checks, plus local mock providers.
 
 ## Installed Development Skills
 
@@ -117,7 +125,7 @@ These require provider selection, infrastructure, licensing workflows, and measu
 
 ## Project TODO
 
-_Last reviewed: November 22, 2026. Checked items describe the established prototype. Unchecked items include partially implemented work that still needs integration or verification; they must not be treated as release-ready._
+_Last reviewed: December 1, 2026. Checked items describe the established prototype. Unchecked items include partially implemented work that still needs integration or verification; they must not be treated as release-ready._
 
 ### Completed foundation
 
@@ -131,22 +139,22 @@ _Last reviewed: November 22, 2026. Checked items describe the established protot
 
 ### P0 — Finish and verify the current upgrade
 
-- [ ] Finish frontend/backend integration for project creation, saving, loading, archiving, and restoring.
-- [ ] Verify persistence across server restarts and prevent stale revisions from overwriting newer edits.
-- [ ] Verify dirty-draft protection during import, project switching, asynchronous saves, and AI requests.
-- [ ] Finish AI-director proposal review/apply, strict output validation, and stale-proposal rejection.
-- [ ] Verify video-job submission, actual progress, failure, cancellation, retry, and restart recovery using local test providers.
-- [ ] Complete provider setup/status UI and accurately distinguish configured, unavailable, and live-tested services.
-- [ ] Verify explicit consent before external requests and separate consent for sending private reference photos.
-- [ ] Test private-metadata exclusion, host/origin checks, URL restrictions, request deadlines, and credential isolation.
-- [ ] Complete Google Places metadata selection and attribution; clearly distinguish it from scene reconstruction.
-- [ ] Finish the frontend HyperFrames export workflow and safe access to generated composition files.
-- [ ] Validate deterministic frame seeking, output-directory safety, and exclusion of private references in exported compositions.
-- [ ] Render a real MP4 with HyperFrames and verify its duration, resolution, and decoded frames.
-- [ ] Add and pass API, storage, provider, export, and browser regression tests; complete a production build.
-- [ ] Review responsive layouts and browser runtime errors.
-- [ ] Complete API/provider setup documentation and update capability claims to match verified behavior.
-- [ ] Synchronize the tested version to Desktop/Morsy and push the verified upgrade to GitHub.
+- [x] Finish frontend/backend integration for project creation, saving, loading, archiving, and restoring.
+- [x] Verify persistence across server restarts and prevent stale revisions from overwriting newer edits.
+- [x] Verify dirty-draft protection during import, project switching, asynchronous saves, and AI requests.
+- [x] Finish AI-director proposal review/apply, strict output validation, and stale-proposal rejection.
+- [x] Verify video-job submission, actual progress, failure, cancellation, retry, and restart recovery using local test providers.
+- [x] Complete provider setup/status UI and accurately distinguish configured, unavailable, and live-tested services.
+- [x] Verify explicit consent before external requests and separate consent for sending private reference photos.
+- [x] Test private-metadata exclusion, host/origin checks, URL restrictions, request deadlines, and credential isolation.
+- [ ] Complete Google Places metadata selection and attribution; clearly distinguish it from scene reconstruction. *Consent, the request, field mask and result mapping are tested with a stand-in transport. Selecting a place in the studio has not been exercised against the live service: that needs a key.*
+- [x] Finish the frontend HyperFrames export workflow and safe access to generated composition files.
+- [x] Validate deterministic frame seeking, output-directory safety, and exclusion of private references in exported compositions.
+- [ ] Render a real MP4 with HyperFrames and verify its duration, resolution, and decoded frames. *Blocked on this machine: needs the HyperFrames CLI and FFmpeg. The composition itself loads and seeks deterministically in Chrome.*
+- [x] Add and pass API, storage, provider, export, and browser regression tests; complete a production build.
+- [x] Review responsive layouts and browser runtime errors.
+- [x] Complete API/provider setup documentation and update capability claims to match verified behavior.
+- [ ] Synchronize the tested version to Desktop/Morsy and push the verified upgrade to GitHub. *The work is on the local branch `finish-p0`; it has not been pushed.*
 
 ### P1 — Connect real providers and prove an end-to-end workflow
 

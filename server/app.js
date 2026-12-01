@@ -3,13 +3,14 @@ import { readFile, stat } from 'node:fs/promises';
 import { resolve, extname, sep } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { readConfig, capabilities } from './config.js';
+import { readConfig, capabilities, createProviderHealth } from './config.js';
+import { createExporter } from './exports.js';
 import { openStore, AppError, fail } from './store.js';
 import { checkedProject, directorDraft, searchPlaces, createJobRunner } from './providers.js';
 
 const projectRoot = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const ID = /^[a-zA-Z0-9_-]{1,100}$/;
-const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.ico': 'image/x-icon', '.woff2': 'font/woff2' };
+const mime = { '.md': 'text/plain; charset=utf-8', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.ico': 'image/x-icon', '.woff2': 'font/woff2' };
 
 function json(res, status, value) { res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' }); res.end(JSON.stringify(value)); }
 async function body(req) {
@@ -39,7 +40,14 @@ function requireRevision(record, incoming) { if (!Number.isInteger(incoming) || 
 
 export async function createApp({ config = readConfig(), staticDir = resolve(projectRoot, 'dist') } = {}) {
   const store = await openStore(config.dataDir);
-  const jobs = createJobRunner(store, config);
+  const health = createProviderHealth();
+  const jobs = createJobRunner(store, config, health.report);
+  const exporter = createExporter(config);
+  // Record what a real provider request told us, then let the error continue to the client.
+  const observed = async (name, work) => {
+    try { const result = await work(); health.report(name, true); return result; }
+    catch (error) { if (error instanceof AppError && error.status >= 502) health.report(name, false, error.message); throw error; }
+  };
   const server = createServer(async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -50,7 +58,7 @@ export async function createApp({ config = readConfig(), staticDir = resolve(pro
       guard(req, config);
       const url = new URL(req.url, 'http://localhost'), path = url.pathname;
       if (path === '/api/health' && req.method === 'GET') return json(res, 200, { ok: true, app: 'morsy', version: '0.2.0' });
-      if (path === '/api/capabilities' && req.method === 'GET') return json(res, 200, capabilities(config));
+      if (path === '/api/capabilities' && req.method === 'GET') return json(res, 200, capabilities(config, health));
       if (path === '/api/projects' && req.method === 'GET') {
         const deleted = url.searchParams.get('deleted') === 'true' || url.searchParams.get('archived') === 'true';
         const projects = store.read().projects.filter(p => deleted ? !!p.deletedAt : !p.deletedAt).map(summary).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
@@ -62,13 +70,19 @@ export async function createApp({ config = readConfig(), staticDir = resolve(pro
         await store.update(db => { if (db.projects.length >= 100) fail(409, 'project_limit', 'This local workspace supports up to 100 projects. Export projects before moving to a new workspace.'); db.projects.push(record); });
         return json(res, 201, record);
       }
-      const projectMatch = path.match(/^\/api\/projects\/([^/]+)(?:\/(restore))?$/);
+      const projectMatch = path.match(/^\/api\/projects\/([^/]+)(?:\/(restore|exports))?$/);
       if (projectMatch) {
         const [, id, action] = projectMatch; if (!ID.test(id)) fail(400, 'invalid_id', 'Invalid project ID.');
         if (action === 'restore' && req.method === 'POST') {
           await body(req);
           const record = await store.update(db => { const r = findProject(db, id, true); if (!r.deletedAt) fail(409, 'not_archived', 'Project is already active.'); r.deletedAt = null; r.updatedAt = new Date().toISOString(); r.revision++; return r; });
           return json(res, 200, record);
+        }
+        if (action === 'exports' && req.method === 'GET') { findProject(store.read(), id); return json(res, 200, { exports: await exporter.list(id) }); }
+        if (action === 'exports' && req.method === 'POST') {
+          // Export a saved revision, so the composition always corresponds to something the user can reopen.
+          const data = await body(req), record = findProject(store.read(), id); requireRevision(record, data.revision);
+          return json(res, 201, { export: await exporter.create(record) });
         }
         if (!action && req.method === 'GET') return json(res, 200, findProject(store.read(), id));
         if (!action && req.method === 'PUT') {
@@ -82,8 +96,24 @@ export async function createApp({ config = readConfig(), staticDir = resolve(pro
           return json(res, 200, { project: record });
         }
       }
-      if (path === '/api/director' && req.method === 'POST') return json(res, 200, await directorDraft(config, await body(req)));
-      if (path === '/api/places' && req.method === 'GET') return json(res, 200, await searchPlaces(config, url.searchParams.get('q'), url.searchParams.get('allowExternal')));
+      const exportFile = path.match(/^\/api\/exports\/([^/]+)\/([^/]+)\/(.+)$/);
+      if (exportFile && ['GET', 'HEAD'].includes(req.method)) {
+        const target = await exporter.file(exportFile[1], exportFile[2], exportFile[3]);
+        const data = await readFile(target);
+        // The composition is a self-contained page: allow only its own scripts and inline styles.
+        res.writeHead(200, { 'Content-Type': mime[extname(target)] || 'application/octet-stream', 'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'none'" });
+        return res.end(req.method === 'HEAD' ? undefined : data);
+      }
+      if (path === '/api/director' && req.method === 'POST') {
+        const data = await body(req);
+        const usesProvider = !!(config.director.baseUrl && config.director.model) && data.allowExternal === true;
+        return json(res, 200, usesProvider ? await observed('director', () => directorDraft(config, data)) : await directorDraft(config, data));
+      }
+      if (path === '/api/places' && req.method === 'GET') {
+        const sends = !!config.placesKey && url.searchParams.get('allowExternal') === 'true' && !!url.searchParams.get('q')?.trim();
+        const search = () => searchPlaces(config, url.searchParams.get('q'), url.searchParams.get('allowExternal'));
+        return json(res, 200, sends ? await observed('places', search) : await search());
+      }
       if (path === '/api/jobs' && req.method === 'POST') return json(res, 202, { job: await jobs.create(await body(req)) });
       if (path === '/api/jobs' && req.method === 'GET') {
         const projectId = url.searchParams.get('projectId');
